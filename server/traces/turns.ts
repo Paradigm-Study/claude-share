@@ -1,7 +1,8 @@
 // A shared session's turns, as traces keep them: a person's prompt (a user
 // row) and the text Claude wrote after it, until the next prompt, the turn's
 // end or the room's. Tool calls give only their names; their inputs and
-// results are not searched. Only the host's rows count: a guest's posts never
+// results are not searched, nor a Codex host's reasoning summaries
+// (`thinking` rows, codex/). Only the host's rows count: a guest's posts never
 // reach traces. Each turn says who asked it (`author`: a name, and the
 // account behind it when the room can tell, `resolve`).
 
@@ -39,7 +40,7 @@ export function takeTurns(events: RoomEvent[], open: Turn | null = null, resolve
       if (body.kind === 'user') {
         close()
         turn = start(e, typeof body.who === 'string' ? body.who : (e.from.name ?? ''), body.text)
-      } else if (body.kind === 'assistant' && body.text.trim()) {
+      } else if (body.kind === 'assistant' && body.thinking !== true && body.text.trim()) {
         turn ??= start(e, '', '')
         if (turn.reply.length < REPLY_MAX) turn.reply = (turn.reply ? `${turn.reply}\n\n${body.text}` : body.text).slice(0, REPLY_MAX)
       } else if (body.kind === 'tool' && typeof body.tool === 'string' && turn && !turn.tools.includes(body.tool) && turn.tools.length < TOOLS_MAX) {
@@ -69,4 +70,11 @@ export function authorOf(room: RoomLike, name: string): Author {
   const accounts = new Set(seats.map(s => s.account ?? null))
   if (seats.length && accounts.size === 1) return { name, account: [...accounts][0] ?? null, role: 'guest' }
   return { name, account: null, role: seats.length ? 'guest' : 'unknown' }
+}
+
+// A session is named by its id or by its share link (`<server>/s/<id>`), the
+// one a pull request carries: a link's id, else what was given.
+export function sessionIdOf(given: string): string {
+  const m = /\/s\/([A-Za-z0-9_-]{16,64})(?:[/?#\s]|$)/.exec(given.trim())
+  return m?.[1] ?? given.trim()
 }

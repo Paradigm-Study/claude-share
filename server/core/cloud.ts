@@ -90,6 +90,7 @@ export async function cloudRoutes(
   if (rest === 'cloud' && method === 'POST') {
     if (auth.role !== 'host') return { response: json({ error: 'Only the host moves the session to the cloud.' }, 403) }
     if (room.cloud) return { response: json({ error: 'This session is in the cloud already.' }, 409) }
+    if (room.agent === 'codex') return { response: json({ error: 'A Codex session stays on its own computer.' }, 400) }
     let body: JsonObject
     try {
       body = JSON.parse(new TextDecoder().decode(await readBody(req, CLOUD_CONFIG_MAX)))

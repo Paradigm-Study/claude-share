@@ -1,0 +1,23 @@
+{
+  "name": "shared-session",
+  "version": "0.11.53",
+  "description": "Share a Codex session with a link: teammates follow it live, watch-only, from their own Claude Code with the Shared Sessions plugin, on the same server and with the same traces as a shared Claude Code session.",
+  "author": {
+    "name": "scoootscooob",
+    "url": "https://github.com/scoootscooob"
+  },
+  "homepage": "https://github.com/Paradigm-Study/claude-share",
+  "repository": "https://github.com/Paradigm-Study/claude-share",
+  "license": "MIT",
+  "keywords": ["collaboration", "share", "sessions", "teams"],
+  "skills": "./skills/",
+  "hooks": "./hooks/hooks.json",
+  "interface": {
+    "displayName": "Shared Sessions",
+    "shortDescription": "Share a Codex session with a link",
+    "longDescription": "/share-session shares this Codex session through the Shared Sessions server: teammates open the link in Claude Code to watch every turn live and chat. Watch-only: only you prompt Codex.",
+    "developerName": "Paradigm Study",
+    "category": "Developer Tools",
+    "capabilities": ["Read"]
+  }
+}

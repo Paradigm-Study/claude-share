@@ -11,6 +11,7 @@ export type {
   EventsPage,
   JoinAnswer,
   GuestEventType,
+  HostAgent,
   HostEventType,
   PostedEventType,
   Role,
@@ -20,7 +21,7 @@ export type {
   RoomId,
   SeatId,
 } from '../../plugin/types/protocol.d.ts'
-import type { Bearer, Role, RoomEvent, RoomId, SeatId } from '../../plugin/types/protocol.d.ts'
+import type { Bearer, HostAgent, Role, RoomEvent, RoomId, SeatId } from '../../plugin/types/protocol.d.ts'
 
 // Who a request is, once its token is known.
 export type Auth = { role: Role; seat: SeatId; name: string }
@@ -57,6 +58,8 @@ export type RoomData = {
   createdAt: number
   endedAt?: number | null
   fromNow?: boolean
+  // Absent: Claude Code hosts it. `codex`: a Codex session (codex/), watch-only.
+  agent?: Exclude<HostAgent, 'claude'>
   team?: RoomTeam | null
   cloud?: Cloud | null
   seq?: number

@@ -9,6 +9,7 @@ import { defineConfig } from 'vitest/config'
 // test there waits on real Workers, and on a loaded machine one of teams'
 // takes past 30 s, so these have minutes. A suite that starts them goes here.
 const WORKERD = [
+  'test/codex.test.ts',
   'test/dashboard.test.ts',
   'test/peer.test.ts',
   'test/teams.test.ts',

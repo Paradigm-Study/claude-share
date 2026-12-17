@@ -5356,7 +5356,7 @@ async function replaced($: $): Promise<boolean> {
 // to the host's session now, in words for that session (and for this one's
 // turn for it): null when it can.
 async function relayRefusal($: $, room: ShareRoom): Promise<string | null> {
-  if ((await read($, policyA)).prompts === 'watch') return `${room.host} has this shared session on watch-only, so this didn't reach their Claude.`
+  if ((await read($, policyA)).prompts === 'watch') return `${room.host} has this shared session on watch-only, so this didn't reach their ${agentOf(room)}.`
   if ((await read($, peopleA)).some(p => p.role === 'host' && !p.online)) return peerRefusal(room.host, 'offline')
   const missing = await peerMissing($)
   return missing ? `This computer can't pass this on: ${missing}.` : null
@@ -5658,6 +5658,7 @@ async function joinRoom($: $, server: string, id: string) {
       seq: joined.seq,
       since: await $.clock.now(),
       team: joined.team ?? null,
+      ...(joined.agent === 'codex' ? { agent: 'codex' as const } : {}),
     }
     // Its scope, before the room is anyone's to see. In it from here: a late
     // take-back given up for it is over.
@@ -10661,10 +10662,12 @@ async function joinedNote($: $, joined: Awaited<ReturnType<typeof join>>): Promi
   const { room, history, fromNow } = joined
   const policy = await read($, policyA)
   return [
-    `You joined **${room.host}'s session**${room.team ? ` in ${room.team.name}` : ''}.`,
-    policy.prompts === 'watch'
-      ? `It's watch-only for now: you see every turn live and can chat with everyone in the **Room**.`
-      : `What you type here runs there, on ${room.host}'s machine, and everyone sees the replies live.`,
+    `You joined **${room.host}'s ${room.agent === 'codex' ? 'Codex session' : 'session'}**${room.team ? ` in ${room.team.name}` : ''}.`,
+    room.agent === 'codex'
+      ? `A Codex session is watch-only: you see every turn live and can chat with everyone in the **Room**; only ${room.host} prompts Codex.`
+      : policy.prompts === 'watch'
+        ? `It's watch-only for now: you see every turn live and can chat with everyone in the **Room**.`
+        : `What you type here runs there, on ${room.host}'s machine, and everyone sees the replies live.`,
     `The **Room** (above the prompt, or \`/room\`) shows who's here and has a side chat Claude doesn't read. **Leave** is up there too.${history.length ? ` What happened before you joined follows, ${history.length === 1 ? 'one prompt' : `${history.length} prompts`} with their replies.` : fromNow ? ` ${room.host} shared from that point on, so what came before isn't shown.` : ''}`,
   ].join(' ')
 }
@@ -10684,6 +10687,9 @@ function joinFailure(error: unknown, server: string): string {
   if (error instanceof NetworkError) return `Couldn't reach the share server at ${server}. Check your connection, then paste the link again.`
   return `Couldn't join that shared session: ${String((error as Error)?.message ?? error)}. Paste the link again; if it keeps happening, the update command may help: \`${UPDATE_COMMAND}\``
 }
+
+// The agent a room's host runs: Codex's rooms say so (`agent`), any other is Claude's.
+const agentOf = (room: ShareRoom | null | undefined) => (room?.agent === 'codex' ? 'Codex' : 'Claude')
 
 // What a guest may do here, in a line.
 // Who may do what in the room, as its host reads it: one sentence.
@@ -10714,8 +10720,8 @@ function keptHere($: $, server: string): boolean | undefined {
   return keepsBy.get(server)
 }
 
-function rulesLine(policy: SharePolicy, host: string): string {
-  if (policy.prompts === 'watch') return `You watch and chat. Only ${host} prompts Claude.`
+function rulesLine(policy: SharePolicy, host: string, agent = 'Claude'): string {
+  if (policy.prompts === 'watch') return `You watch and chat. Only ${host} prompts ${agent}.`
   const asks =
     policy.approvals === 'none'
       ? 'Nothing asks first.'
@@ -12309,7 +12315,7 @@ export const register: Register = (on, options) => {
       const room = await read($, roomA)
       if ((await read($, policyA)).prompts === 'watch') {
         return keepHere(
-          `**${room?.host}** has this session on watch-only, so this didn't go to Claude. You can still follow every turn and talk to everyone in the **Room** panel.`,
+          `**${room?.host}** has this session on watch-only, so this didn't go to ${agentOf(room)}. You can still follow every turn and talk to everyone in the **Room** panel.`,
         )
       }
       if ((await read($, peopleA)).some(p => p.role === 'host' && !p.online)) {
@@ -14108,7 +14114,7 @@ export const register: Register = (on, options) => {
         </Box>
         <Box flexDirection="column">
           <Text size="footnote" dimColor>
-            {isHost ? hostRules(v.policy, room.team?.name ?? null) : rulesLine(v.policy, room.host)}
+            {isHost ? hostRules(v.policy, room.team?.name ?? null) : rulesLine(v.policy, room.host, agentOf(room))}
           </Text>
           {kept ? (
             <Text size="footnote" dimColor>

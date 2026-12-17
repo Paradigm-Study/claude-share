@@ -16,7 +16,15 @@ import type { Author, Turn } from './turns.ts'
 
 // What pg's Client gives, and all this uses of it.
 export type Db = { query(text: string, params?: unknown[]): Promise<{ rows: any[] }> }
-export type Session = { id: string; scope: string; team?: string | null; owner?: { name: string; account: string | null }; title?: string | null }
+// `agent`: what hosted the session, 'claude' (Claude Code) or 'codex'.
+export type Session = {
+  id: string
+  scope: string
+  team?: string | null
+  owner?: { name: string; account: string | null }
+  title?: string | null
+  agent?: string
+}
 export type SearchOptions = {
   query?: string
   embedding?: number[] | null
@@ -58,6 +66,8 @@ export async function migrate(db: Db) {
       updated_at  timestamptz not null,
       turn_count  integer not null default 0
     );
+    -- What hosted it: Claude Code, or Codex (codex/). Older sessions are Claude Code's.
+    alter table sessions add column if not exists agent text not null default 'claude';
     create index if not exists sessions_scope on sessions (scope, updated_at desc);
     create table if not exists turns (
       session_id  text not null references sessions on delete cascade,
@@ -105,10 +115,20 @@ export async function putTurns(db: Db, session: Session, turns: (Turn & { embedd
     const first = Math.min(...turns.map(t => t.at)),
       last = Math.max(...turns.map(t => t.at))
     await db.query(
-      `insert into sessions (id, scope, team_id, owner_account, owner_name, title, started_at, updated_at) values ($1, $2, $3, $4, $5, $6, $7, $8)
-       on conflict (id) do update set title = coalesce(excluded.title, sessions.title),
+      `insert into sessions (id, scope, team_id, owner_account, owner_name, title, started_at, updated_at, agent) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       on conflict (id) do update set title = coalesce(excluded.title, sessions.title), agent = excluded.agent,
          started_at = least(sessions.started_at, excluded.started_at), updated_at = greatest(sessions.updated_at, excluded.updated_at)`,
-      [session.id, session.scope, session.team ?? null, session.owner?.account ?? null, session.owner?.name ?? '', session.title ?? null, ms(first), ms(last)],
+      [
+        session.id,
+        session.scope,
+        session.team ?? null,
+        session.owner?.account ?? null,
+        session.owner?.name ?? '',
+        session.title ?? null,
+        ms(first),
+        ms(last),
+        session.agent === 'codex' ? 'codex' : 'claude',
+      ],
     )
     for (const t of turns) {
       await db.query(
@@ -213,7 +233,7 @@ export async function search(db: Db, scopes: string[], opts: SearchOptions = {})
        select session_id, turn_id, sum(1.0 / (60 + r)) as score, array_agg(src) as found
        from (${names.map(n => `select session_id, turn_id, r, '${n}' as src from ${n}`).join(' union all ')}) x
        group by session_id, turn_id)
-     select t.session_id, t.turn_id, t.at, t.author_name, t.author_account, t.author_role, s.title, t.prompt, t.reply, f.score, f.found
+     select t.session_id, t.turn_id, t.at, t.author_name, t.author_account, t.author_role, s.title, s.agent, t.prompt, t.reply, f.score, f.found
      from fused f join turns t using (session_id, turn_id) join sessions s on s.id = t.session_id
      order by f.score desc, t.at desc limit $${params.length}`,
     params,
@@ -224,6 +244,7 @@ export async function search(db: Db, scopes: string[], opts: SearchOptions = {})
     at: new Date(r.at).toISOString(),
     who: by(r),
     title: r.title,
+    agent: r.agent,
     prompt: r.prompt.slice(0, 200),
     snippet: snippet(`${r.prompt}\n\n${r.reply}`, query),
     found: r.found,
@@ -249,7 +270,7 @@ export function snippet(text: string, query: string | undefined, width = 300) {
 
 export async function getTurn(db: Db, scopes: string[], session: string, turn: string) {
   const { rows } = await db.query(
-    `select t.session_id, t.turn_id, t.at, t.author_name, t.author_account, t.author_role, t.prompt, t.reply, t.tools, s.title, s.owner_name, s.owner_account
+    `select t.session_id, t.turn_id, t.at, t.author_name, t.author_account, t.author_role, t.prompt, t.reply, t.tools, s.title, s.agent, s.owner_name, s.owner_account
      from turns t join sessions s on s.id = t.session_id
      where t.session_id = $2 and t.turn_id = $3 and t.scope = any($1)`,
     [scopes, session, turn],
@@ -260,6 +281,7 @@ export async function getTurn(db: Db, scopes: string[], session: string, turn: s
         session: r.session_id,
         turn: r.turn_id,
         title: r.title,
+        agent: r.agent,
         at: new Date(r.at).toISOString(),
         who: by(r),
         sharedBy: { name: r.owner_name, account: r.owner_account },
@@ -283,6 +305,7 @@ export async function getSession(db: Db, scopes: string[], session: string) {
     session: s.id,
     scope: s.scope,
     title: s.title,
+    agent: s.agent,
     sharedBy: { name: s.owner_name, account: s.owner_account },
     started: new Date(s.started_at).toISOString(),
     updated: new Date(s.updated_at).toISOString(),
@@ -303,13 +326,14 @@ export async function listSessions(db: Db, scopes: string[], opts: ListOptions =
     filters += ` and updated_at < $${params.length}`
   }
   const { rows } = await db.query(
-    `select id, scope, title, owner_name, owner_account, started_at, updated_at, turn_count from sessions where scope = any($1)${filters} order by updated_at desc limit $2`,
+    `select id, scope, title, agent, owner_name, owner_account, started_at, updated_at, turn_count from sessions where scope = any($1)${filters} order by updated_at desc limit $2`,
     params,
   )
   return rows.map(r => ({
     session: r.id,
     scope: r.scope,
     title: r.title,
+    agent: r.agent,
     sharedBy: { name: r.owner_name, account: r.owner_account },
     started: new Date(r.started_at).toISOString(),
     updated: new Date(r.updated_at).toISOString(),

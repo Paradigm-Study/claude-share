@@ -1,6 +1,6 @@
 # Shared Sessions for Claude Code
 
-[Install](#install) · [Quick start](#quick-start) · [Commands](#commands) · [Full guide](docs/guide.md) · [Contribute](CONTRIBUTING.md)
+[Install](#install) · [Quick start](#quick-start) · [Commands](#commands) · [Codex](#share-a-codex-session) · [Full guide](docs/guide.md) · [Contribute](CONTRIBUTING.md)
 
 ## What you get
 
@@ -53,6 +53,19 @@ Before you share: anyone with the link can join. The session goes through the ro
 | `/invite <name>` | Invite a teammate into this session. Needs sign-in and a shared team |
 
 [Every command, previews and the cloud host](docs/guide.md#use-it).
+
+## Share a Codex session
+
+A Codex CLI session can be shared too, on the same server and with the same kind of link. Teammates open the link in Claude Code with this plugin. A Codex room is **watch-only**: teammates follow every turn live and chat in the Room, and only you prompt Codex.
+
+Install the Codex plugin once (Codex 0.178 or later, Node 22.18+):
+
+```bash
+codex plugin marketplace add Paradigm-Study/claude-share
+codex plugin add shared-session@claude-share
+```
+
+Then, in a new Codex session, open `/hooks` and trust the Shared Sessions hooks. In Codex, type `$share-session` (pick it from the `$` menu). A session that already has prompts asks first: add `all` to share everything so far, or `new` for only what happens from now on. `$share-room` shows who is watching and the chat. `$stop-sharing` ends the room. `$share-signin` signs in, so the share goes to your team and a server with traces keeps it after the room ends. [How Codex sharing differs](docs/guide.md#share-a-codex-session).
 
 ## How it works
 

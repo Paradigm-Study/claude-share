@@ -20,6 +20,7 @@ These are the same checks CI runs. If you changed the plugin (`plugin/`), also r
 | anything | `npm run check`, `npm test` |
 | previews, forwarding, the preview window | `node test/local-preview.ts` |
 | `plugin/` | the plugin's checks below |
+| `codex/` | `npm run check`, `npx vitest run test/codex.test.ts`, and a real Codex share (docs/rules/codex.md) |
 | sharing, joining, transcripts | the end-to-end test below |
 
 To run one suite: `npx vitest run test/<name>.test.ts`.
@@ -30,6 +31,7 @@ Each suite starts and stops its own servers on free ports. The room server is th
 
 | Suite | Covers |
 | --- | --- |
+| `codex` | the Codex plugin: a hand-made rollout as room events, and its hooks as Codex runs them against the Workers |
 | `setup` | the installer, with a fake CLI, a temporary home and intercepted network requests |
 | `teams` | accounts, teams, sign-in and its confirmation page |
 | `tcp-worker` | the room's Durable Object, hibernation, files and preview keys |

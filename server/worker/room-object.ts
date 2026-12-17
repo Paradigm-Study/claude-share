@@ -861,7 +861,14 @@ export class RoomObject extends DurableObject<ServerEnv> {
     try {
       await keepTurns(
         this.env as unknown as TracesEnv,
-        { id: room.id, scope, team: room.team?.id ?? null, owner: { name: room.host.name, account: room.host.account ?? null }, title: room.title ?? null },
+        {
+          id: room.id,
+          scope,
+          team: room.team?.id ?? null,
+          owner: { name: room.host.name, account: room.host.account ?? null },
+          title: room.title ?? null,
+          agent: room.agent ?? 'claude',
+        },
         out,
       )
       await storage.put('traces:out', [])

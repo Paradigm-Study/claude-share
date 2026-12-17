@@ -18,6 +18,8 @@ export type SeatId = Brand<string, 'SeatId'> | 'host'
 export type Bearer = Brand<string, 'Bearer'>
 
 export type Role = 'host' | 'guest'
+/** Which agent hosts a room: Claude Code (said by leaving it out, as older servers and plugins do) or Codex, whose rooms are watch-only. */
+export type HostAgent = 'claude' | 'codex'
 /** `approver`: a prompt from the cloud host's approver, as the room says. */
 export type EventFrom = { seat: SeatId; name: string; role: Role; approver?: boolean }
 
@@ -78,6 +80,8 @@ export type EventsPage = {
   title: string
   team?: string
   cloud?: RoomCloudSummary
+  /** `codex`: a Codex session's room, watch-only. Absent: Claude Code's. */
+  agent?: HostAgent
 }
 
 /** The answer to a join: a seat, and the first page of the room's history. */
@@ -97,4 +101,6 @@ export type JoinAnswer = {
   team?: { id: string; name: string }
   previews?: unknown
   cloud?: RoomCloudSummary
+  /** `codex`: a Codex session's room, watch-only. Absent: Claude Code's. */
+  agent?: HostAgent
 }
