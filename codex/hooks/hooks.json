@@ -1,0 +1,20 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [{ "type": "command", "command": "node \"$PLUGIN_ROOT/scripts/hook.mts\"", "timeout": 30 }]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "resume|startup",
+        "hooks": [{ "type": "command", "command": "node \"$PLUGIN_ROOT/scripts/hook.mts\"", "timeout": 10 }]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [{ "type": "command", "command": "node \"$PLUGIN_ROOT/scripts/hook.mts\"", "timeout": 10 }]
+      }
+    ]
+  }
+}

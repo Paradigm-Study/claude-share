@@ -16,7 +16,7 @@ import {
   readBoundedJson,
   statusOf,
 } from './http.ts'
-import { Room, maxOf, pageOf, newestOf, HOST_TYPES, GUEST_TYPES, bodyBytes, clampBody, tidyMark, LIVE_TYPES } from './room.ts'
+import { Room, maxOf, pageOf, newestOf, HOST_TYPES, GUEST_TYPES, bodyBytes, clampBody, tidyMark, LIVE_TYPES, WATCH_ONLY_TYPES } from './room.ts'
 import { stopCloud, cloudSummary, endCloud, cloudRoutes, isApprover, cloudAnswer, cloudSet } from './cloud.ts'
 import { landingPage } from './pages.ts'
 import { ROOM_SEATS_MAX, PAGE_BYTES_CAP, POLL_WAIT_MS, EVENT_BYTES, FILE_UPLOADS, FILE_MAX, ROOM_FILES_MAX, ROOM_FILES_COUNT, PEER_LIMIT } from './limits.ts'
@@ -41,7 +41,17 @@ export async function createRoom(req: Request, id: string, now: number, origin: 
   if (team && 'error' in team) return { response: team.error }
   // Signed in, the host is known by account: their other sessions are them.
   const account = team?.account ?? (await whoIs(req, ctx))
-  const room = Room.create({ id, name: body.name, title: body.title, now, fromNow: body.fromNow, version: clientVersion(req), team, account })
+  const room = Room.create({
+    id,
+    name: body.name,
+    title: body.title,
+    now,
+    fromNow: body.fromNow,
+    agent: body.agent,
+    version: clientVersion(req),
+    team,
+    account,
+  })
   if (team) await listWithTeam(room, team, origin, ctx)
   return {
     room,
@@ -53,6 +63,7 @@ export async function createRoom(req: Request, id: string, now: number, origin: 
       title: room.title,
       latest: PLUGIN_LATEST,
       team: team ? { id: team.id, name: team.name } : undefined,
+      agent: room.agent ?? undefined,
     }),
   }
 }
@@ -145,6 +156,7 @@ async function roomInfo({ room, now }: RouteArgs): Promise<RouteResult> {
       hostVersion: room.host.version,
       team: teamOf(room),
       cloud: cloudSummary(room),
+      agent: room.agent ?? undefined,
     }),
   }
 }
@@ -197,6 +209,7 @@ async function joinRoom({ room, req, url, now, ctx }: RouteArgs): Promise<RouteR
       // What's shared now, whatever history was pruned.
       previews: room.previewList(),
       cloud: cloudSummary(room),
+      agent: room.agent ?? undefined,
     } satisfies JoinAnswer),
   }
 }
@@ -256,6 +269,7 @@ async function readEvents({ room, url, now, auth }: MemberArgs): Promise<RouteRe
       title: room.title,
       team: room.team?.name,
       cloud: cloudSummary(room),
+      agent: room.agent ?? undefined,
     } satisfies EventsPage),
   }
 }
@@ -271,7 +285,7 @@ async function postEvents({ room, req, now, auth }: MemberArgs): Promise<RouteRe
   const approver = isApprover(room, auth)
   room.touch(auth, now)
   const items: { type: PostedEventType; body?: JsonObject }[] = (Array.isArray(body.events) ? body.events.slice(0, 200) : []).filter(
-    (item: JsonObject | null) => item && allowed.has(item.type),
+    (item: JsonObject | null) => item && allowed.has(item.type) && !(room.agent === 'codex' && auth.role !== 'host' && WATCH_ONLY_TYPES.has(item.type)),
   )
   // A guest's event past EVENT_BYTES, clamped, is refused, and the post with
   // it (nothing a guest's plugin sends is that big); a host's is cut.

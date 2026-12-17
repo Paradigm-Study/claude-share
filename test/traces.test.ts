@@ -22,6 +22,7 @@ import { grams, queryWords } from '../server/traces/grams.ts'
 import { migrate, reindex, search } from '../server/traces/store.ts'
 import { timeOf } from '../server/traces/time.ts'
 import { authorOf, takeTurns, tracesScope } from '../server/traces/turns.ts'
+import { eventsFrom, freshState } from '../codex/scripts/rollout.mts'
 import { startWorkerd } from './support/workerd.ts'
 import type { Workerd } from './support/workerd.ts'
 
@@ -542,6 +543,57 @@ describe.skipIf(!url)('end to end, against Postgres (TRACES_DATABASE_URL)', () =
     ok((await hits(b.access, '部署')).length === 0, "Bob, not in Acme, finds nothing of Acme's")
     ok((await tool(b.access, 'get_turn', { session: top.session, turn: top.turn }))?.isError === true, 'nor can he read one of its turns by its id')
     ok((await tool(b.access, 'list_sessions', {}))?.structuredContent?.sessions?.length === 0, 'nor list its sessions')
+    // -- a Codex session, kept as Codex's ----------------------------------------
+    // Its events as the Codex plugin makes them from a rollout (codex/), its
+    // reasoning summary shown in the room but no part of the turn kept.
+    const codexRoom = (await call('/api/rooms', { method: 'POST', acct: alice, body: { name: 'Alice', title: 'acme: codex', team: team.id, agent: 'codex' } }))
+      .data
+    const rollout = [
+      { type: 'event_msg', payload: { type: 'task_started', turn_id: 'c1' } },
+      { type: 'response_item', payload: { type: 'message', role: 'developer', content: [{ type: 'input_text', text: 'CODEX-INSTRUCTIONS' }] } },
+      { type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'Rename the flamingo config key' }] } },
+      {
+        type: 'response_item',
+        payload: { type: 'reasoning', summary: [{ type: 'summary_text', text: 'PRIVATE-REASONING about it' }], encrypted_content: 'x' },
+      },
+      { type: 'response_item', payload: { type: 'function_call', name: 'exec_command', arguments: '{"cmd":"rg flamingo"}', call_id: 'k1' } },
+      { type: 'response_item', payload: { type: 'function_call_output', call_id: 'k1', output: 'Process exited with code 0\nOutput:\nconfig.ts:1\n' } },
+      {
+        type: 'response_item',
+        payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Renamed flamingo to heron in config.ts.' }] },
+      },
+      { type: 'event_msg', payload: { type: 'task_complete', turn_id: 'c1', duration_ms: 900 } },
+    ]
+    const codexEvents = eventsFrom(rollout, freshState(), 'Alice').filter(e => e.type !== 'delta')
+    ok(
+      (await call(`/api/rooms/${codexRoom.id}/events`, { method: 'POST', tok: codexRoom.token, body: { events: codexEvents } })).status === 200,
+      "a Codex room takes its host's events",
+    )
+    const codexKept = await until(
+      async () => (await direct.query('select count(*) from turns where session_id = $1', [codexRoom.id])).rows[0].count === '1',
+      60_000,
+    )
+    ok(codexKept, "the Codex session's ended turn reaches Postgres")
+    const agents = Object.fromEntries((await direct.query('select id, agent from sessions')).rows.map(r => [r.id, r.agent]))
+    ok(agents[codexRoom.id] === 'codex' && agents[room.id] === 'claude', 'a session records which agent hosted it')
+    await call(`/api/rooms/${codexRoom.id}/end`, { method: 'POST', tok: codexRoom.token })
+    const byLink = (await tool(a.access, 'get_session', { session: codexRoom.url }))?.structuredContent
+    ok(
+      byLink?.agent === 'codex' &&
+        byLink.turns.length === 1 &&
+        byLink.turns[0].prompt === 'Rename the flamingo config key' &&
+        byLink.turns[0].tools[0] === 'Bash',
+      'after the room ends, its share link reads the Codex session whole, marked as Codex',
+    )
+    const codexTurn = (await tool(a.access, 'get_turn', { session: codexRoom.url, turn: byLink?.turns[0]?.turn }))?.structuredContent
+    ok(
+      codexTurn?.agent === 'codex' && codexTurn.reply === 'Renamed flamingo to heron in config.ts.' && !JSON.stringify(codexTurn).includes('PRIVATE-REASONING'),
+      "its turn is Codex's reply, without its reasoning",
+    )
+    const codexHit = (await hits(a.access, 'flamingo', { mode: 'keyword' }))[0]
+    ok(codexHit?.session === codexRoom.id && codexHit.agent === 'codex', 'search finds it, marked as Codex')
+    ok(!JSON.stringify((await direct.query('select * from turns')).rows).includes('CODEX-INSTRUCTIONS'), "Codex's own instructions are never kept")
+
     // -- the dashboard's search (server/worker/dash.ts), from a browser ---------
     // Signed in there as on its page: the start links and the cookie, the
     // sign-in page's Continue, and back to /app/continue for the session cookie.

@@ -14,6 +14,7 @@ import { z } from 'zod'
 import { searchTraces, sessionOf, sessionsOf, turnOf, whoIs } from './index.ts'
 import type { TracesEnv } from './index.ts'
 import { timeOf } from './time.ts'
+import { sessionIdOf } from './turns.ts'
 
 // What a request reads as: an OAuth grant's (the account it was made for), or
 // the plugin's own sign-in (`account` absent: whoever the token is now).
@@ -31,7 +32,7 @@ function tracesServer(env: TracesEnv, scopes: string[]) {
     'search',
     {
       description:
-        "Search the traces of shared Claude Code sessions you can read (your teams' and your own) by what was asked and answered. Matches words, Chinese included, and meaning. Each hit names a session and a turn: read it whole with get_turn.",
+        "Search the traces of shared Claude Code and Codex sessions you can read (your teams' and your own) by what was asked and answered. Matches words, Chinese included, and meaning. Each hit names a session, its agent (claude or codex) and a turn: read it whole with get_turn.",
       inputSchema: z.object({
         query: z.string().trim().min(1).describe('Words or a question.'),
         since: z.string().optional().describe('Only turns after this: an ISO date, or a span back from now such as 7d or 12h.'),
@@ -47,24 +48,25 @@ function tracesServer(env: TracesEnv, scopes: string[]) {
   server.registerTool(
     'get_turn',
     {
-      description: "One turn whole: the prompt and Claude's reply.",
-      inputSchema: z.object({ session: z.string(), turn: z.string() }),
+      description: "One turn whole: the prompt and the agent's reply (Claude's or Codex's).",
+      inputSchema: z.object({ session: z.string().describe('A session id, or its share link.'), turn: z.string() }),
       annotations: { readOnlyHint: true },
     },
     async ({ session, turn }) => {
-      const found = await turnOf(env, scopes, session, turn)
+      const found = await turnOf(env, scopes, sessionIdOf(session), turn)
       return found ? answer(found) : refusal('No such turn in the traces you can read.')
     },
   )
   server.registerTool(
     'get_session',
     {
-      description: "A session's title and each of its prompts, first 200 characters.",
-      inputSchema: z.object({ session: z.string() }),
+      description:
+        "A session's title, its agent (claude or codex) and each of its prompts, first 200 characters. Takes a session id or its share link, such as one a pull request names.",
+      inputSchema: z.object({ session: z.string().describe('A session id, or its share link.') }),
       annotations: { readOnlyHint: true },
     },
     async ({ session }) => {
-      const found = await sessionOf(env, scopes, session)
+      const found = await sessionOf(env, scopes, sessionIdOf(session))
       return found ? answer(found) : refusal('No such session in the traces you can read.')
     },
   )

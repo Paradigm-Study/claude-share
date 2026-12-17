@@ -1,0 +1,20 @@
+// The Codex plugin's scripts (codex/scripts/*.mts), which Node 22.18+ runs as
+// they are, types stripped: erasable TypeScript only, imports naming their
+// .mts files. Checked against Node's own types, as plugin/relay is.
+{
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["es2023"],
+    "types": ["node"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true
+  },
+  "include": ["scripts/*.mts"]
+}

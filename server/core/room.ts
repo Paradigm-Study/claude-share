@@ -115,6 +115,10 @@ export function tidyMark(type: string, body: JsonObject | undefined): JsonObject
   return keys.length ? { keys } : null
 }
 export const LIVE_TYPES = new Set(['delta'])
+// What a guest may not post in a room Codex hosts: nothing reaches Codex from
+// the room, so a prompt or a stop would only sit there unanswered. Taken and
+// dropped, never refused, so an older guest's outbox doesn't retry it.
+export const WATCH_ONLY_TYPES = new Set<GuestEventType>(['prompt', 'stop'])
 
 export const ROOM_ID = /^[A-Za-z0-9_-]{16,64}$/
 
@@ -170,6 +174,7 @@ export class Room {
   createdAt: number
   endedAt: number | null
   fromNow: boolean
+  agent: 'codex' | null
   team: RoomTeam | null
   cloud: Cloud | null
   teamGen: number
@@ -213,6 +218,9 @@ export class Room {
     this.createdAt = data.createdAt
     this.endedAt = data.endedAt ?? null
     this.fromNow = data.fromNow === true // shared without what came before
+    // Hosted by Codex (codex/): its turns come from the session's rollout, and
+    // nobody prompts it from the room (`WATCH_ONLY_TYPES`).
+    this.agent = data.agent === 'codex' ? 'codex' : null
     this.team = data.team ?? null // { id, name, account }: shared with a team, whose access setting says who joins
     // Hosted in the cloud (docs/cloud-host.md): { state, approver: { seat, account, name }, since, until }.
     this.cloud = data.cloud ?? null
@@ -306,6 +314,7 @@ export class Room {
     title,
     now,
     fromNow,
+    agent,
     version,
     team,
     account,
@@ -315,6 +324,7 @@ export class Room {
     title: unknown
     now: number
     fromNow?: unknown
+    agent?: unknown
     version?: string | null
     team?: RoomTeam | null
     account?: string | null
@@ -324,10 +334,11 @@ export class Room {
       title:
         String(title ?? '')
           .trim()
-          .slice(0, 120) || 'Claude Code session',
+          .slice(0, 120) || (agent === 'codex' ? 'Codex session' : 'Claude Code session'),
       host: { name: clampName(name), token: newBearer(), lastSeen: now, version: version ?? undefined, account: account ?? undefined },
       createdAt: now,
       fromNow: fromNow === true,
+      agent: agent === 'codex' ? 'codex' : undefined,
       team: team ?? null,
     })
   }
@@ -340,6 +351,7 @@ export class Room {
       createdAt: this.createdAt,
       endedAt: this.endedAt,
       fromNow: this.fromNow || undefined,
+      agent: this.agent ?? undefined,
       team: this.team ?? undefined,
       cloud: this.cloud ?? undefined,
       seq: this.seq,

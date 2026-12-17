@@ -1,0 +1,20 @@
+{
+  "name": "claude-share",
+  "interface": {
+    "displayName": "Shared Sessions"
+  },
+  "plugins": [
+    {
+      "name": "shared-session",
+      "source": {
+        "source": "local",
+        "path": "./codex"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

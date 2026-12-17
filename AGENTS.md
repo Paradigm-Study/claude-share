@@ -1,6 +1,6 @@
 # Working in this repo (for agents)
 
-Shared Sessions for Claude Code: a Claude Code plugin (`plugin/`, function hooks) and a small room server (`server/`). A person shares a Claude Code session with a link; teammates join from their own Claude Code. README.md says what it does; this file is how to set it up and change it, and where the rules the code keeps are (`docs/rules/`). The code is the authority on details.
+Shared Sessions for Claude Code: a Claude Code plugin (`plugin/`, function hooks), a Codex plugin (`codex/`, command hooks run by Node, which shares a Codex session as a watch-only room) and a small room server (`server/`). A person shares a Claude Code session with a link; teammates join from their own Claude Code. README.md says what it does; this file is how to set it up and change it, and where the rules the code keeps are (`docs/rules/`). The code is the authority on details.
 
 ## Before you change code: read its rules
 
@@ -12,6 +12,7 @@ The rules that shaped the design live in `docs/rules/`, one file an area: what t
 - Before you touch checkpoints, resuming, `closeRoom`, cancellation or updates in place: read [docs/rules/rooms.md](docs/rules/rooms.md).
 - Before you touch previews (what's shared and who decides, discovery, the public link, TCP forwarding, a guest's listeners, the separate window and its proxy): read [docs/rules/previews.md](docs/rules/previews.md).
 - Before you touch the cloud host (`HostContainer`, the runner, approvers, Move and Bring home, its image): read [docs/rules/cloud.md](docs/rules/cloud.md).
+- Before you touch the Codex plugin (`codex/`: its hooks, skills, the rollout conversion, its host process) or how a Codex room differs: read [docs/rules/codex.md](docs/rules/codex.md).
 - Before you touch `server/` (the Workers and Durable Objects, timers, bounds, seats, teams, sign-in, traces, the dashboard at `/app` and `web/`, the native pool, invites): read [docs/rules/server.md](docs/rules/server.md).
 
 ## Setting it up for someone
@@ -56,7 +57,7 @@ npm run build:web                                       # the dashboard (web/) i
 npm run format                                          # oxfmt over server/, scripts/ and the plugin's TypeScript (.oxfmtrc.json); test/ joins once its suites are on Vitest
 claude plugin validate --strict plugin                  # what the engine and the plugin directory check
 claude plugin test plugin                               # plugin/tests: the UI tests (*.test.tsx, one file an area, over tests/support/world.tsx; desktop and terminal) and the pure modules' (window, preview, proxy, upstream)
-npm run typecheck:test && npm test                      # the suites moved to Vitest (test/*.test.ts), strictly typed: setup (setup.ts against a fake CLI and a temporary home, the deploy order included), and peer, mailbox, discover, browser-proxy, tcp-worker, previews, teams, cloud, security and traces (below; traces' end to end only with TRACES_DATABASE_URL)
+npm run typecheck:test && npm test                      # the suites moved to Vitest (test/*.test.ts), strictly typed: codex (the Codex plugin's rollout conversion and its hooks against the Workers), setup (setup.ts against a fake CLI and a temporary home, the deploy order included), and peer, mailbox, discover, browser-proxy, tcp-worker, previews, teams, cloud, security and traces (below; traces' end to end only with TRACES_DATABASE_URL)
 node test/local-preview.ts                              # TCP helpers through the real Workers under wrangler dev; real Chrome and Firefox preview windows and their WebRTC when installed
 #   test/browser-proxy.test.ts                          # the preview window's SOCKS5 helper, its DNS-over-HTTPS against a local TLS fixture (openssl for the test CA)
 #   test/discover.test.ts                               # same-project service discovery, and who holds a port
@@ -82,7 +83,7 @@ All but the e2e run without a model. Every project is strict and checked against
 
 ## Release
 
-1. Bump `plugin/.claude-plugin/plugin.json` `version`. Claude Code updates by version, not by commit: a push without a bump reaches nobody.
+1. Bump `plugin/.claude-plugin/plugin.json` `version`, and `codex/.codex-plugin/plugin.json`'s to the same (`test/codex.test.ts` checks they match). Claude Code and Codex update by version, not by commit: a push without a bump reaches nobody.
 2. Run the checks above.
 3. Push to `main`, then deploy the server, in that order. A deploy of the main Worker builds the dashboard first (`wrangler.toml`'s `[build]`, `npm run build:web`), so it needs `npm install` done in that checkout; the preview Worker's has nothing to build. On an update, deploy the preview Worker first (`npx wrangler deploy -c wrangler.preview.toml`, then `npx wrangler deploy`), since it must already route what the new main Worker's rooms make; the first time, the main Worker goes first, since the preview Worker's `ROOMS` binding names its `RoomObject`. `node scripts/setup.ts deploy` does both in the right order, and on an update stops with FAIL before the main Worker if the preview Worker's deploy fails. The server reports the version it was deployed with as the newest, and plugins that update in place then download `main`, so `main` must already have it; the others show "Version X is out". Without updates in place: `claude plugin marketplace update claude-share && claude plugin update shared-session@claude-share`.
 4. When an older version must stop being used, raise `PLUGIN_MIN` in `server/core/http.ts` and deploy after the push: the server then turns that version away from sharing and joining, with the update command. A plugin that sends no `x-shared-session-version` counts as too old.

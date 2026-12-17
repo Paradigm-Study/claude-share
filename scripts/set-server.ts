@@ -10,7 +10,12 @@ if (!url || !(/^https:\/\/[^\s/'"]+$/.test(url) || local.test(url))) {
   console.error('usage: node scripts/set-server.ts https://your-share-server (plain http:// only for a server on this computer)')
   process.exit(1)
 }
-const path = new URL('../plugin/hooks/server.ts', import.meta.url)
-const source = readFileSync(path, 'utf8').replace(/SERVER_URL = '[^']*'/, `SERVER_URL = '${url}'`)
-writeFileSync(path, source)
-console.log(`Share links will be created on ${url}. Bump plugin/.claude-plugin/plugin.json's version so installs pick it up.`)
+// The Claude Code plugin's, and the Codex plugin's copy (codex/ installs on its own).
+for (const file of ['../plugin/hooks/server.ts', '../codex/scripts/common.mts']) {
+  const path = new URL(file, import.meta.url)
+  const source = readFileSync(path, 'utf8').replace(/SERVER_URL = '[^']*'/, `SERVER_URL = '${url}'`)
+  writeFileSync(path, source)
+}
+console.log(
+  `Share links will be created on ${url}. Bump the version in plugin/.claude-plugin/plugin.json and codex/.codex-plugin/plugin.json so installs pick it up.`,
+)

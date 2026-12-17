@@ -18,6 +18,8 @@ export type ShareRoom = {
   since: number
   /** The team it's shared with: listed for its people, whose access setting says who joins. */
   team?: { id: string; name: string } | null
+  /** `codex`: a Codex session's room (codex/), watch-only. Absent: Claude Code's. */
+  agent?: 'codex'
 }
 
 /** A room's host in the cloud: started, running, or stopped after its week. */
